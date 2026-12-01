@@ -18,7 +18,7 @@ Warstwa sprzętowa obejmuje dobór i zakup mikrokontrolera oraz czujnika ruchu, 
 
 Akcelerometr połączony jest z ESP32-S3 przez I2C. Oba układy pracują na tym samym poziomie logiki, więc nie są potrzebne konwertery poziomów. Pin SDO zwarty do masy ustawia adres I2C czujnika na 0x53.
 
-![schemat-elektroniczny](/IoT-lesna-60/schemat-elektroniczny.jpg)
+![schemat-elektroniczny](schemat-elektroniczny.jpg)
 
 *Schemat połączeń: spód płytki (lewo), płytka LILYGO T-SIM7080G-S3 (środek), moduł ADXL345 / HW-014 (prawo).*
 
@@ -31,7 +31,7 @@ Akcelerometr połączony jest z ESP32-S3 przez I2C. Oba układy pracują na tym 
 
 #### Obudowa i montaż na drewnie
 
-![physical-setup](/IoT-lesna-60/physical-setup.jpg)
+![physical-setup](physical-setup.jpg)
 
 Elektronika zamknięta jest w hermetycznej puszce o stopniu ochrony IP65 z pokrywą przykręcaną czterema wkrętami. Obudowa jest pyłoszczelna i odporna na strugi wody, więc chroni płytkę przed deszczem, rosą i brudem. Ciemny kolor ułatwia jej ukrycie w stosie.
 
@@ -119,7 +119,7 @@ Urządzenie wysyła pojedyncze zdarzenia przez LTE-M w sieci Orange, po HTTPS, d
 
 ## Architektura łączności
 
-![radio-image](/IoT-lesna-60/radio-image.png)
+![radio-image](radio-image.png)
 
 ESP32-S3 steruje modemem SIM7080G przez UART, a PMU włącza zasilanie modemu tylko na czas wysyłki.
 
