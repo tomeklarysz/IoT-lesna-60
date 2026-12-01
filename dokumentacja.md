@@ -6,7 +6,7 @@
 
 ### Radio
 
-rządzenie wysyła pojedyncze zdarzenia przez LTE-M w sieci Orange, po HTTPS, do ThingsBoard na Azure. Modem jest włączany tylko na czas wysyłki.
+Urządzenie wysyła pojedyncze zdarzenia przez LTE-M w sieci Orange, po HTTPS, do ThingsBoard na Azure. Modem jest włączany tylko na czas wysyłki.
 
 ## Architektura łączności
 
@@ -65,17 +65,7 @@ Wybrano LTE-M, bo modem jest już na płytce i nie trzeba stawiać własnych bra
 3. HTTPS POST do ThingsBoard z ramką `{"event": "..."}`, gdzie event to `theft_suspect`, `false_alarm` albo `install_test`. Maksymalnie 2 próby.
 4. `AT+CPOWD=1`, odłączenie zasilania modemu i deep sleep, także po błędzie.
 
-HTTPS wybrano zamiast MQTT, bo urządzenie i tak rozłącza się i zasypia po każdej wysyłce.
-
-## Pobór prądu
-
-| Stan | Prąd |
-| --- | --- |
-| Deep sleep, modem zasilany | ok. 0,98 mA |
-| Próbkowanie akcelerometru | 33-34 mA |
-| Wysyłka na serwer | 115-120 mA |
-
-Przy baterii 3450 mAh daje to ok. 110 dni przy jednej wysyłce dziennie. Większość poboru w spoczynku to zalogowany do sieci modem, dlatego kod wyłącza go na czas snu.
+Wybraliśmy HTTPS zamiast MQTT, bo urządzenie i tak rozłącza się i zasypia po każdej wysyłce.
 
 ## Koszt transmisji
 
