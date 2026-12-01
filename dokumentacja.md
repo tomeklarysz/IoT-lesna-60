@@ -6,7 +6,7 @@
 
 # Power Dokumentacja
 
-## 1. Parametry ogniwa
+## Parametry ogniwa
 
 Zasilanie: jedno ogniwo Li-ion **Samsung INR18650-35E** w koszyku na płytce, ładowane przez układ PMU płytki.
 
@@ -19,7 +19,7 @@ Zasilanie: jedno ogniwo Li-ion **Samsung INR18650-35E** w koszyku na płytce, ł
 | Temperatura rozładowania / ładowania | −10…+60 °C / 0…+45 °C |
 | Napięcie zmierzone po naładowaniu | 4,15 V (multimetr; odczyt XPowersLib zgodny z dokładnością ok. 10 mV) |
 
-## 2. Pomiary prądu
+##  Pomiary prądu
 
 Zmierzony prąd snu całego zestawu (ok. 1 mA) jest zbliżony do wartości producenta dla tej płytki (1,1 mA)
 
@@ -30,7 +30,7 @@ Zmierzony prąd snu całego zestawu (ok. 1 mA) jest zbliżony do wartości produ
 
 Największą część  energii zużywa prąd spoczynkowy, więc o czasie pracy decyduje sen, a nie liczba alarmów. Algorytm, musiał być dostrajany, aby wybudzenia, były jedynie w momencie prawdziwego alarmu, a nie podczas False Alarm.
 
-## 3. Kosztorys zasilania
+##  Kosztorys zasilania
 
 Ceny do uzupełnienia według faktur zakupu. Ładowarka nie jest potrzebna, bo płytka ładuje ogniwo przez USB.
 
@@ -40,7 +40,7 @@ Ceny do uzupełnienia według faktur zakupu. Ładowarka nie jest potrzebna, bo p
 | Ładowarka do baterii | 55,- |
 | **Razem** | **85,-** |
 
-## 4. Odrzucone warianty
+##  Odrzucone warianty
 
 | Wariant | Powód odrzucenia |
 | --- | --- |
@@ -48,7 +48,7 @@ Ceny do uzupełnienia według faktur zakupu. Ładowarka nie jest potrzebna, bo p
 | Połączenie równoległe | dodatkowy koszt baterii + koszyka, pojedyncza bateria spełnia wymagania |
 | Akumulator | Zbyt duży, aby zmieścić się w małej puszce |
 
-## 5. Wnioski
+##  Wnioski
 
 - Zestaw działa ok. 110 dni na jednym ogniwie przy 1 wybudzeniu na dobę, jak podaje producent, czas ten zimą może odbiegać od uzyskanego podczas pomiarów.
 - Głównym ograniczeniem jest prąd snu płytki (ok. 1 mA), nie łączność ani liczba alarmów.
