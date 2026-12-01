@@ -62,6 +62,57 @@ Przy montażu ważne jest, by moduł ADXL345 był zamocowany w obudowie na sztyw
 
 ### Zasilanie
 
+# Power Dokumentacja
+
+## Parametry ogniwa
+
+Zasilanie: jedno ogniwo Li-ion **Samsung INR18650-35E** w koszyku na płytce, ładowane przez układ PMU płytki.
+
+| Parametr | Wartość |
+| --- | --- |
+| Pojemność typowa / minimalna | 3450 mAh / 3350 mAh |
+| Napięcie nominalne / maks. ładowania | 3,6 V / 4,2 V |
+| Napięcie odcięcia | 2,50–2,65 V |
+| Pojemność przyjęta do obliczeń (80%) | 2680 mAh |
+| Temperatura rozładowania / ładowania | −10…+60 °C / 0…+45 °C |
+| Napięcie zmierzone po naładowaniu | 4,15 V (multimetr; odczyt XPowersLib zgodny z dokładnością ok. 10 mV) |
+
+##  Pomiary prądu
+
+Zmierzony prąd snu całego zestawu (ok. 1 mA) jest zbliżony do wartości producenta dla tej płytki (1,1 mA)
+
+| Test | Warunki | Wynik | Szacowany czas pracy |
+| --- | --- | --- | --- |
+| 1. Ciągłe nadawanie Wi-Fi | stan baterii co 2 s, 2800 s; spadek 99% → 95% | ok. 170 mA średnio | ok. 22–23 h |
+| 2. Pełny zestaw (pomiar końcowy) | ADXL345 + modem SIM7080G z wysyłką na serwer | spoczynek 0,975 mA; próbkowanie 34 mA; wysyłanie 120 mA | **ok. 110 dni** (1 wybudzenie na dobę) |
+
+Największą część  energii zużywa prąd spoczynkowy, więc o czasie pracy decyduje sen, a nie liczba alarmów. Algorytm, musiał być dostrajany, aby wybudzenia, były jedynie w momencie prawdziwego alarmu, a nie podczas False Alarm.
+
+##  Kosztorys zasilania
+
+Ceny do uzupełnienia według faktur zakupu. Ładowarka nie jest potrzebna, bo płytka ładuje ogniwo przez USB.
+
+| Element | Cena |
+| --- | --- |
+| Akumulator Samsung INR18650-35E | 30,- |
+| Ładowarka do baterii | 55,- |
+| **Razem** | **85,-** |
+
+##  Odrzucone warianty
+
+| Wariant | Powód odrzucenia |
+| --- | --- |
+| Powerbank | wyłącza się samoczynnie przy bardzo małym poborze w uśpieniu |
+| Połączenie równoległe | dodatkowy koszt baterii + koszyka, pojedyncza bateria spełnia wymagania |
+| Akumulator | Zbyt duży, aby zmieścić się w małej puszce |
+
+##  Wnioski
+
+- Zestaw działa ok. 110 dni na jednym ogniwie przy 1 wybudzeniu na dobę, jak podaje producent, czas ten zimą może odbiegać od uzyskanego podczas pomiarów.
+- Głównym ograniczeniem jest prąd snu płytki (ok. 1 mA), nie łączność ani liczba alarmów.
+- Możliwym wydłużeniem czasu pracy płytki może być zastosowanie panelu słonecznego. Ten wariant nie został przetestowany na ten moment. Może być etapem dalszych badań/rozwijania projektu.
+
+
 ### Radio
 
 Urządzenie wysyła pojedyncze zdarzenia przez LTE-M w sieci Orange, po HTTPS, do ThingsBoard na Azure. Modem jest włączany tylko na czas wysyłki.
