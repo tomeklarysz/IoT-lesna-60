@@ -1,6 +1,6 @@
-## Leśna 60
+# Leśna 60
 
-### Hardware
+## Hardware
 
 Autor części: Jan Ogiegło
 
@@ -60,11 +60,9 @@ Przy montażu ważne jest, by moduł ADXL345 był zamocowany w obudowie na sztyw
 - [Problem z Deep Sleep na płytkach Pycom (Hackster.io)](https://www.hackster.io/news/the-pycom-deep-sleep-problem-f1042ea1a706)
 - Obudowa: hermetyczna puszka elektryczna IP65 zakupiona w serwisie Allegro
 
-### Zasilanie
+## Zasilanie
 
-# Power Dokumentacja
-
-## Parametry ogniwa
+#### Parametry ogniwa
 
 Zasilanie: jedno ogniwo Li-ion **Samsung INR18650-35E** w koszyku na płytce, ładowane przez układ PMU płytki.
 
@@ -77,7 +75,7 @@ Zasilanie: jedno ogniwo Li-ion **Samsung INR18650-35E** w koszyku na płytce, ł
 | Temperatura rozładowania / ładowania | −10…+60 °C / 0…+45 °C |
 | Napięcie zmierzone po naładowaniu | 4,15 V (multimetr; odczyt XPowersLib zgodny z dokładnością ok. 10 mV) |
 
-##  Pomiary prądu
+####  Pomiary prądu
 
 Zmierzony prąd snu całego zestawu (ok. 1 mA) jest zbliżony do wartości producenta dla tej płytki (1,1 mA)
 
@@ -88,7 +86,7 @@ Zmierzony prąd snu całego zestawu (ok. 1 mA) jest zbliżony do wartości produ
 
 Największą część  energii zużywa prąd spoczynkowy, więc o czasie pracy decyduje sen, a nie liczba alarmów. Algorytm, musiał być dostrajany, aby wybudzenia, były jedynie w momencie prawdziwego alarmu, a nie podczas False Alarm.
 
-##  Kosztorys zasilania
+####  Kosztorys zasilania
 
 Ceny do uzupełnienia według faktur zakupu. Ładowarka nie jest potrzebna, bo płytka ładuje ogniwo przez USB.
 
@@ -98,7 +96,7 @@ Ceny do uzupełnienia według faktur zakupu. Ładowarka nie jest potrzebna, bo p
 | Ładowarka do baterii | 55,- |
 | **Razem** | **85,-** |
 
-##  Odrzucone warianty
+####  Odrzucone warianty
 
 | Wariant | Powód odrzucenia |
 | --- | --- |
@@ -106,24 +104,24 @@ Ceny do uzupełnienia według faktur zakupu. Ładowarka nie jest potrzebna, bo p
 | Połączenie równoległe | dodatkowy koszt baterii + koszyka, pojedyncza bateria spełnia wymagania |
 | Akumulator | Zbyt duży, aby zmieścić się w małej puszce |
 
-##  Wnioski
+####  Wnioski
 
 - Zestaw działa ok. 110 dni na jednym ogniwie przy 1 wybudzeniu na dobę, jak podaje producent, czas ten zimą może odbiegać od uzyskanego podczas pomiarów.
 - Głównym ograniczeniem jest prąd snu płytki (ok. 1 mA), nie łączność ani liczba alarmów.
 - Możliwym wydłużeniem czasu pracy płytki może być zastosowanie panelu słonecznego. Ten wariant nie został przetestowany na ten moment. Może być etapem dalszych badań/rozwijania projektu.
 
 
-### Radio
+## Radio
 
 Urządzenie wysyła pojedyncze zdarzenia przez LTE-M w sieci Orange, po HTTPS, do ThingsBoard na Azure. Modem jest włączany tylko na czas wysyłki.
 
-## Architektura łączności
+#### Architektura łączności
 
 ![radio-image](radio-image.png)
 
 ESP32-S3 steruje modemem SIM7080G przez UART, a PMU włącza zasilanie modemu tylko na czas wysyłki.
 
-## Wybór łączności
+#### Wybór łączności
 
 Wybrano LTE-M, bo modem jest już na płytce i nie trzeba stawiać własnych bramek.
 
@@ -136,12 +134,12 @@ Wybrano LTE-M, bo modem jest już na płytce i nie trzeba stawiać własnych bra
 | GSM / 2G | - | SIM7080G nie obsługuje | - | Niemożliwa |
 | Wi-Fi | Używane w testach na biurku | Brak sieci w lesie | - | Tylko testy |
 
-## Karta SIM i sieć
+#### Karta SIM i sieć
 
 - Karta M2M SimBase, APN `simbase`
 - Sieć Orange LTE-M, pasmo B20, jako roaming. W trybie automatycznym rejestracja jest odrzucana, więc operator jest wymuszany komendą `AT+COPS=1,2,"26003"`
 
-## Konfiguracja modemu
+#### Konfiguracja modemu
 
 | Etap | Komenda AT | Co robi |
 | --- | --- | --- |
@@ -167,7 +165,7 @@ Wybrano LTE-M, bo modem jest już na płytce i nie trzeba stawiać własnych bra
 |  | `AT+SHDISC` | Zamyka połączenie z serwerem. |
 | Koniec | `AT+CPOWD=1` | Wyłącza modem przed odcięciem zasilania. |
 
-## Wysyłka
+#### Wysyłka
 
 1. Wybudzenie ruchem albo zimny start.
 2. Włączenie zasilania modemu i rejestracja w sieci, maksymalnie 180 s.
@@ -176,12 +174,12 @@ Wybrano LTE-M, bo modem jest już na płytce i nie trzeba stawiać własnych bra
 
 Wybraliśmy HTTPS zamiast MQTT, bo urządzenie i tak rozłącza się i zasypia po każdej wysyłce.
 
-## Koszt transmisji
+#### Koszt transmisji
 
 Jedno zapytanie HTTPS to ok. 7 kB. Przy stawce SimBase €0,005/MB jedno zdarzenie kosztuje ok. €0,000035, a rok z jednym zdarzeniem dziennie ok. €0,013 na urządzenie.
 
 
-### Algorytm
+## Algorytm
 
 Autor części: Karol Arabasz
 
@@ -408,7 +406,7 @@ Przy każdym starcie pin CS jest zwalniany z blokady i ponownie ustawiany w stan
 - Progi (0,10 g, 0,15 g, 60%) mogą wymagać dostrojenia dla innych kłód i warunków pogodowych.
 
 
-### Backend
+## Backend
 
 Autor części: Karol Gawełek
 
@@ -521,7 +519,7 @@ Wkład własny obejmował wybór i prototypowanie backendu, wdrożenie VM, konfi
 [Azure NSG](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview).
 
 
-### UI & UX
+## UI & UX
 
 Leśniczy dostaje push o podejrzeniu kradzieży, a w aplikacji widzi swoje stosy, alarmy i mapę. Nie pisano własnej aplikacji. Użyto [flutter_thingsboard_app](https://github.com/thingsboard/flutter_thingsboard_app) (gałąź `release/1.8.1`, commit [`63bc934`](https://github.com/thingsboard/flutter_thingsboard_app/tree/63bc93420c87188352a27e5d87fce04a222e9e42), Flutter 3.29.0, Android), zgodnej z ThingsBoard CE 4.3 wg [tabeli kompatybilności](https://thingsboard.io/docs/mobile/compatibility/). Cała logika to konfiguracja ThingsBoard. Gotowy APK: [release `app-v0.1.0`](https://github.com/tomeklarysz/IoT-lesna-60/releases/tag/app-v0.1.0).
 
