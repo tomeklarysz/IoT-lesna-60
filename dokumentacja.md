@@ -185,6 +185,117 @@ Jedno zapytanie HTTPS to ok. 7 kB. Przy stawce SimBase €0,005/MB jedno zdarzen
 
 ### Backend
 
+Autor części: Karol Gawełek
+
+Backend odpowiada za odbiór zdarzeń z urządzeń, przechowywanie telemetrii i obsługę alarmów. Zamiast pisać całą aplikację serwerową od podstaw, wykorzystaliśmy ThingsBoard Community Edition 4.3.1.6. W ramach tej części projektu przygotowano środowisko serwerowe, skonfigurowano komunikację i bazę danych, zautomatyzowano utrzymanie usług oraz wykonano testy.
+
+#### Wybór technologii
+
+Na początku projektu sprawdzono trzy podejścia ([#6](https://github.com/tomeklarysz/IoT-lesna-60/issues/6)):
+
+| Rozwiązanie | Wnioski |
+| --- | --- |
+| ThingsBoard CE | Gotowy rejestr urządzeń, HTTP/MQTT, historia telemetrii, alarmy, REST API i dashboardy. W lokalnym prototypie udało się dodać urządzenie i przesłać dane. Wybrana wersja ma licencję Apache 2.0. |
+| FastAPI + PostgreSQL | Powstał prosty prototyp API z metodami GET i POST oraz trwałym zapisem danych. Pozostałe funkcje, w tym alarmy i zarządzanie urządzeniami, trzeba byłoby napisać samodzielnie. |
+| ChirpStack | Rozważany jako serwer sieci LoRaWAN, możliwy do połączenia z ThingsBoard. Nie testowano go, ponieważ wybór technologii radiowej nie był jeszcze ustalony. Po wyborze LTE-M nie był potrzebny. |
+
+Wybraliśmy ThingsBoard ze względu na dostępność gotowych funkcji i krótszy czas integracji. Porównano też oferty VPS (OVHcloud, Hetzner, netcup, Contabo) oraz możliwości hostingu w ramach programów studenckich. Ostatecznie skorzystano z kredytu Azure for Students ([#12](https://github.com/tomeklarysz/IoT-lesna-60/issues/12)).
+
+#### Środowisko serwerowe
+
+| Element | Konfiguracja |
+| --- | --- |
+| Maszyna wirtualna | Microsoft Azure, Sweden Central, 2 vCPU, 4 GB RAM |
+| System | Ubuntu 24.04 LTS |
+| Kontenery | Docker Compose |
+| Platforma IoT | `thingsboard/tb-node:4.3.1.6` |
+| Baza danych | `postgres:16`, trwały wolumen `postgres-data` |
+| Reverse proxy | `caddy:2` |
+
+```mermaid
+flowchart TD
+    D[Urządzenie IoT] -->|HTTPS POST 443| C[Caddy]
+    subgraph VM[Azure VM]
+        C -->|HTTP 8080| TB[ThingsBoard CE]
+        TB <-->|SQL 5432| PG[(PostgreSQL)]
+        PG --> B[Backup .dump]
+        R[Odbiornik próbek TCP 5005] --> TXT[Pliki TXT]
+    end
+    T[Nadawca próbek testowych] -->|TCP 5005| R
+    U[Panel WWW / aplikacja mobilna] <-->|HTTPS| C
+```
+
+Środowisko działa pod adresem [lesna-60.swedencentral.cloudapp.azure.com](https://lesna-60.swedencentral.cloudapp.azure.com/). Jest to instalacja jednowęzłowa z kolejką `in-memory`, wystarczająca do testów niewielkiej liczby urządzeń. Nie wdrażano klastra ani wysokiej dostępności.
+
+#### Wdrożenie i komunikacja
+
+Konfiguracja znajduje się na VM w katalogu `/home/azureuser/lesna_60`. Podzielono ją na `compose.yaml` (ThingsBoard i PostgreSQL), `compose.public.yaml` (Caddy) oraz `compose.mqtts.yaml` (TLS dla MQTT). Caddy przekazuje ruch HTTPS do ThingsBoard według następującego `Caddyfile`:
+
+```caddyfile
+lesna-60.swedencentral.cloudapp.azure.com {
+    reverse_proxy thingsboard-ce:8080
+}
+```
+
+Po przygotowaniu konfiguracji, pliku `.env`, certyfikatów i inicjalizacji bazy wszystkie usługi uruchamia się poleceniem:
+
+```bash
+sudo docker compose -f compose.yaml -f compose.public.yaml -f compose.mqtts.yaml up -d
+```
+
+Pełna procedura instalacji, w tym inicjalizacja pustej bazy, znajduje się w [deployment.md](https://github.com/user-attachments/files/35623935/deployment.md). Hasła i klucze nie są częścią publicznej dokumentacji.
+
+Urządzenia wysyłają zdarzenia przez HTTPS na port 443 (szczegóły ramki w części Radio). Uruchomiono również MQTT (1883) i MQTTS (8883), jednak podczas prób z SIM7080G wystąpił problem negocjacji TLS dla MQTT. Finalnie wybrano HTTPS, ponieważ urządzenie wysyła pojedyncze zdarzenia i wraca do uśpienia. PostgreSQL nie jest wystawiony publicznie, a port 8080 ThingsBoard jest dostępny na hoście tylko lokalnie. Certyfikat HTTPS obsługuje Caddy, a certyfikat MQTTS odnawia Certbot z hookami aktualizującymi pliki PEM i restartującymi ThingsBoard.
+
+Port TCP 5005 służył do zbierania próbek na potrzeby testów algorytmu. Osobny skrypt zapisuje je do plików TXT na VM; nie jest to część głównego toru telemetrii ThingsBoard.
+
+#### Baza danych i utrzymanie
+
+Korzystamy ze schematu PostgreSQL dostarczanego przez ThingsBoard. Najważniejsze tabele to `device` (urządzenia), `device_credentials` (poświadczenia), `ts_kv` (partycjonowana historia telemetrii), `ts_kv_latest` (ostatnie wartości) i `alarm` (alarmy). Strukturę przeanalizowano na podstawie eksportu `pg_dump --schema-only`.
+
+Skrypt `smartforest-backup.sh` wykonuje `pg_dump -Fc`, sprawdza możliwość odczytu archiwum przez `pg_restore --file=/dev/null`, a następnie zapisuje kopię. Timer systemd uruchamia go codziennie o 03:00 UTC, z 14-dniową retencją i wykonaniem zaległego zadania po wznowieniu VM. Przetestowano pełne odtworzenie jednej kopii w odizolowanym kontenerze PostgreSQL. Do 6 listopada potwierdzono utworzenie pięciu automatycznych kopii po ok. 20 MB.
+
+Backupy są lokalne i nie obejmują plików TXT z próbkami; należy je przechowywać także poza VM. Publiczny, nieszyfrowany MQTT pozostawiono do testów i należy go ograniczyć lub zamknąć, gdy nie będzie potrzebny.
+
+#### Testy
+
+Sprawdzono odbiór telemetrii HTTP/MQTT, odczyt danych i obsługę alarmów przez REST API, odbiór danych przez WebSocket, HTTPS/MQTTS z klienta testowego, przykładową regułę alarmu niskiej baterii i powiadomienie w panelu. Finalne alarmy kradzieży i push opisano w części UI & UX; test baterii nie oznacza, że firmware wysyła jej poziom.
+
+W ramach audytu pamięci ([#33](https://github.com/tomeklarysz/IoT-lesna-60/issues/33)) wykonano 300 sekwencyjnych żądań HTTPS:
+
+| Parametr | Wynik |
+| --- | --- |
+| Poprawne żądania / błędy | 300 / 0 |
+| Średnia przepustowość | 4,57 żądania/s |
+| Dostępna RAM przed / po | 2,2 / 2,1 GiB |
+| RAM ThingsBoard przed / po | 985 / 1025 MiB |
+| RAM PostgreSQL | ok. 150 MiB |
+| Maksymalna sterta JVM | ok. 964 MiB |
+
+Nie stwierdzono presji pamięci przy tym obciążeniu, więc pozostawiono dotychczasowe parametry JVM i PostgreSQL. Nie był to test maksymalnej przepustowości ani długotrwałej pracy.
+
+#### Dokumentacja i implementacja
+
+- [deployment.md](https://github.com/user-attachments/files/35623935/deployment.md) — kompletne listingi Compose, Caddyfile, skryptu backupu, jednostek systemd i hooków Certbota oraz instrukcja wdrożenia i odzyskiwania bazy.
+- [database.md](https://github.com/user-attachments/files/34478103/database.md) — schemat bazy, relacje i zapytania SQL.
+- [data-flow.md](https://github.com/user-attachments/files/35623934/data-flow.md) — szczegółowy diagram komunikacji.
+- [technology-choice.md](https://github.com/user-attachments/files/35623936/technology-choice.md) — porównanie technologii (również Azure IoT Hub i Node-RED jako alternatywy analizowane na potrzeby dokumentacji).
+
+Wkład własny obejmował wybór i prototypowanie backendu, wdrożenie VM, konfigurację transportów i bazy, testy alarmów, automatyzację TLS i backupów, audyt pamięci i dokumentację. Nie pisano własnego silnika IoT ani schematu bazy. Instrukcja odtwarza główną infrastrukturę, lecz nie testowano jej w całości na nowej VM. Do pełnego odtworzenia projektu potrzebna jest też konfiguracja aplikacyjna ThingsBoard.
+
+#### Źródła
+
+[ThingsBoard — Docker](https://thingsboard.io/docs/installation/docker/), 
+[HTTP API](https://thingsboard.io/docs/reference/http-api/), 
+[MQTT API](https://thingsboard.io/docs/reference/mqtt-api/getting-connected/), 
+[Docker Engine](https://docs.docker.com/engine/install/ubuntu/), 
+[Caddy](https://caddyserver.com/docs/automatic-https), 
+[Certbot](https://eff-certbot.readthedocs.io/en/stable/using.html), 
+[PostgreSQL — pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html), 
+[PostgreSQL — pg_restore](https://www.postgresql.org/docs/16/app-pgrestore.html), 
+[Azure NSG](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview).
+
+
 ### UI & UX
 
 Leśniczy dostaje push o podejrzeniu kradzieży, a w aplikacji widzi swoje stosy, alarmy i mapę. Nie pisano własnej aplikacji. Użyto [flutter_thingsboard_app](https://github.com/thingsboard/flutter_thingsboard_app) (gałąź `release/1.8.1`, commit [`63bc934`](https://github.com/thingsboard/flutter_thingsboard_app/tree/63bc93420c87188352a27e5d87fce04a222e9e42), Flutter 3.29.0, Android), zgodnej z ThingsBoard CE 4.3 wg [tabeli kompatybilności](https://thingsboard.io/docs/mobile/compatibility/). Cała logika to konfiguracja ThingsBoard. Gotowy APK: [release `app-v0.1.0`](https://github.com/tomeklarysz/IoT-lesna-60/releases/tag/app-v0.1.0).
