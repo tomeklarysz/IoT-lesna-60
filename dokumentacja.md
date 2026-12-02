@@ -611,3 +611,10 @@ curl -X POST "https://lesna-60.swedencentral.cloudapp.azure.com/api/v1/<TOKEN>/t
 #### Źródła
 
 [flutter_thingsboard_app](https://github.com/thingsboard/flutter_thingsboard_app), [ThingsBoard Mobile](https://thingsboard.io/docs/mobile/getting-started/), [Device profiles](https://thingsboard.io/docs/user-guide/device-profiles/), [Alarmy](https://thingsboard.io/docs/user-guide/alarms/), [Dashboards](https://thingsboard.io/docs/user-guide/ui/dashboards/), [Customers](https://thingsboard.io/docs/user-guide/ui/customers/), [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging), [FVM](https://fvm.app/documentation/getting-started/installation)
+
+## Project Management
+
+PM: Tomasz Larysz
+
+Koordynacja projektu, zarządzanie zespołem oraz zadaniami.
+Kontakt z LP oraz Nadleśnictwami.
