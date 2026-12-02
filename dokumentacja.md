@@ -183,6 +183,231 @@ Jedno zapytanie HTTPS to ok. 7 kB. Przy stawce SimBase €0,005/MB jedno zdarzen
 
 ### Algorytm
 
+Autor części: Karol Arabasz
+
+Oprogramowanie składa się z dwóch algorytmów. **Algorytm 1** odpowiada za oszczędzanie energii: ESP32 śpi w trybie Deep Sleep, a ruchu pilnuje sam ADXL345, który go wybudza. **Algorytm 2** uruchamia się po wybudzeniu i odróżnia prawdziwe poruszenie kłody od fałszywego alarmu. Po każdym wybudzeniu program wykonuje się raz w `setup()` i wraca do snu.
+
+```mermaid
+flowchart LR
+    A["ALG 1: Deep Sleep"] -->|"ruch kłody"| B["ALG 2: prawdziwy czy fałszywy alarm?"]
+    B --> C["Kalibracja pozycji"]
+    C --> A
+```
+
+#### Środowisko i biblioteki
+
+Wymagane biblioteki: **Adafruit ADXL345**, **Adafruit Unified Sensor** i **XPowersLib**.
+```cpp
+#include <Wire.h>
+#include <Adafruit_Sensor.h>
+#include <Adafruit_ADXL345_U.h>
+#include "esp_sleep.h"
+#include "driver/gpio.h"
+
+#define XPOWERS_CHIP_AXP2101
+#include "XPowersLib.h"
+
+Adafruit_ADXL345_Unified accel = Adafruit_ADXL345_Unified(12345);
+
+const int PIN_SDA = 3;
+const int PIN_SCL = 2;
+const int PIN_CS  = 1;
+
+const int PIN_WAKE    = 10;
+const int PMU_I2C_SDA = 15;
+const int PMU_I2C_SCL = 7;
+XPowersPMU PMU;
+```
+
+#### Parametry
+
+```cpp
+// --- Algorytm 1: czuwanie / wybudzenie
+const float WAKE_THRESHOLD_G      = 0.10f;  // próg wybudzenia (rozdzielczość rejestru: 62.5 mg)
+
+// --- Algorytm 2: filtrowanie fałszywych alarmów
+const int   WINDOW_SAMPLES        = 100;    // liczba próbek w oknie
+const int   WINDOW_INTERVAL_MS    = 30;     // okno trwa ok. 3 s
+const float FILTER_THRESHOLD_G    = 0.15f;  // próg odchylenia całkowitego od pozycji bazowej
+const float ALARM_RATIO           = 0.6f;   // min. część próbek ponad progiem = prawdziwy alarm
+
+// --- Pozycja bazowa
+const int   CALIB_SAMPLES         = 10;
+const int   CALIB_INTERVAL_MS     = 50;
+const int   COOLDOWN_MS           = 1000;
+
+RTC_DATA_ATTR float baseX = 0, baseY = 0, baseZ = 1;
+```
+
+#### Pozycja bazowa
+
+Algorytm 2 porównuje odczyty z pozycją kłody w spoczynku (pozycją bazową). `readAccel` przelicza odczyt z m/s² na g, a `calibrateBaseline` uśrednia 10 próbek i zapisuje wynik w pamięci:
+
+```cpp
+bool readAccel(float &x, float &y, float &z) {
+    sensors_event_t event;
+    if (!accel.getEvent(&event)) {
+        return false;
+    }
+    x = event.acceleration.x / SENSORS_GRAVITY_STANDARD;
+    y = event.acceleration.y / SENSORS_GRAVITY_STANDARD;
+    z = event.acceleration.z / SENSORS_GRAVITY_STANDARD;
+    return true;
+}
+
+// Uśrednia kilka próbek w spoczynku i zapamiętuje jako pozycję bazową.
+void calibrateBaseline() {
+    float sx = 0, sy = 0, sz = 0;
+    int n = 0;
+    for (int i = 0; i < CALIB_SAMPLES; i++) {
+        float x, y, z;
+        if (readAccel(x, y, z)) {
+            sx += x;
+            sy += y;
+            sz += z;
+            n++;
+        }
+        delay(CALIB_INTERVAL_MS);
+    }
+    if (n > 0) {
+        baseX = sx / n;
+        baseY = sy / n;
+        baseZ = sz / n;
+    }
+}
+```
+
+Kalibracja odbywa się przed każdym zaśnięciem. Jeśli kłoda zostanie w nowym miejscu, staje się ono nową bazą, więc kolejne wybudzenie jest oceniane względem nowego położenia.
+
+#### Algorytm 1: czuwanie w Deep Sleep
+
+ESP32 konfiguruje rejestry ADXL345 tak, aby czujnik sam wykrywał ruch i podawał stan wysoki na INT1, a następnie zasypia:
+
+```cpp
+void goToSleep() {
+    uint8_t thresh = (uint8_t)constrain(lroundf(WAKE_THRESHOLD_G / 0.0625f), 1, 255);
+
+    accel.writeRegister(0x2D, 0x00);    // POWER_CTL: standby na czas konfiguracji
+    accel.writeRegister(0x24, thresh);  // THRESH_ACT: próg ruchu
+    accel.writeRegister(0x27, 0xF0);    // ACT_INACT_CTL: Activity AC, osie X, Y, Z
+    accel.writeRegister(0x2F, 0x00);    // INT_MAP: wszystko na INT1
+    accel.writeRegister(0x2E, 0x10);    // INT_ENABLE: przerwanie Activity
+    accel.writeRegister(0x2D, 0x08);    // POWER_CTL: tryb pomiarowy
+    accel.readRegister(0x30);           // INT_SOURCE: skasowanie oczekujących przerwań
+
+    gpio_hold_en((gpio_num_t)PIN_CS);
+
+    // ... (komunikat na port szeregowy)
+
+    esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_WAKE, 1);
+    PMU.disableDC3();
+    esp_deep_sleep_start();
+}
+```
+
+Czujnik pracuje w trybie AC: zapamiętuje odczyt z chwili zaśnięcia i wybudza ESP32 przez wyjście INT1 gdy na dowolnej osi zmiana przekroczy próg. Przy każdym zasypianiu wartość odniesienia jest ustalana od nowa, więc kłoda pozostawiona w nowym położeniu nie wybudza urządzenia w kółko.
+
+#### Algorytm 2: filtrowanie fałszywych alarmów
+
+Przez ok. 3 s algorytm liczy długość wektora odchylenia od pozycji bazowej, **√(ΔX² + ΔY² + ΔZ²)**, i sprawdza, w jakiej części próbek przekracza ona 0,15 g:
+
+```cpp
+bool algorithm2_isRealAlarm() {
+    int valid = 0, hits = 0;
+
+    for (int i = 0; i < WINDOW_SAMPLES; i++) {
+        float x, y, z;
+        if (readAccel(x, y, z)) {
+            float dx = x - baseX, dy = y - baseY, dz = z - baseZ;
+            float accTotal = sqrtf(dx * dx + dy * dy + dz * dz);
+            valid++;
+            if (accTotal > FILTER_THRESHOLD_G) {
+                hits++;
+            }
+        }
+        delay(WINDOW_INTERVAL_MS);
+    }
+
+    float ratio = 0.0f;
+    if (valid > 0) {
+        ratio = (float)hits / valid;
+    }
+
+    // ... (wypisanie wyniku okna na port szeregowy)
+
+    return ratio >= ALARM_RATIO;
+}
+```
+
+Krótki wstrząs daje pojedynczy pik, po którym kłoda wraca do pozycji bazowej, więc przekracza próg tylko w kilku próbkach. Przetoczenie lub podniesienie kłody powoduje trwałe odchylenie przez większość okna. Długość wektora nie zależy od kierunku, więc wynik nie zależy od tego, jak puszka jest przykręcona.
+
+#### Główny przebieg programu
+
+```cpp
+void setup() {
+    bool wokenByMotion = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0);
+
+    Serial.begin(115200);
+    if (!wokenByMotion) {
+        delay(2000);
+    }
+
+    gpio_hold_dis((gpio_num_t)PIN_CS);
+    pinMode(PIN_CS, OUTPUT);
+    digitalWrite(PIN_CS, HIGH);
+    delay(10);
+
+    if (PMU.begin(Wire1, AXP2101_SLAVE_ADDRESS, PMU_I2C_SDA, PMU_I2C_SCL)) {
+        PMU.disableTSPinMeasure();
+    } else {
+        Serial.println("Blad zasilania PMU!");
+    }
+
+    Wire.begin(PIN_SDA, PIN_SCL);
+
+    if (!accel.begin()) {
+        Serial.println("Blad: nie wykryto ADXL345!");
+        while (true) {
+            delay(1000);
+        }
+    }
+
+    if (wokenByMotion) {
+        Serial.println("\n[ALG 1] Wykryto ruch - wybudzenie.");
+        Serial.println("[ALG 2] Start okna pomiarowego.");
+
+        if (algorithm2_isRealAlarm()) {
+            Serial.println("[ALG 2] Wynik: PRAWDZIWY ALARM.");
+        } else {
+            Serial.println("[ALG 2] Wynik: FALSZYWY ALARM.");
+        }
+
+        delay(COOLDOWN_MS);
+    } else {
+        Serial.println("System uruchomiony.");
+    }
+
+    calibrateBaseline();
+    goToSleep();
+}
+
+void loop() {
+}
+```
+
+Przy każdym starcie pin CS jest zwalniany z blokady i ponownie ustawiany w stan wysoki. Zdarzenia odpowiadające wynikom opisano w częściach Radio oraz UI & UX.
+
+#### Rozwiązania rozważane, ale niezastosowane
+
+- **Cykliczne budzenie ESP32 timerem i odczyt czujnika:** każde wybudzenie to start mikrokontrolera, nawet gdy kłoda leży nieruchomo. Przerwanie z ADXL345 budzi ESP32 tylko wtedy, gdy coś się dzieje.
+- **Alarm od razu po przerwaniu, bez Algorytmu 2:** każdy wstrząs, np. uderzenie gałęzi, kończyłby się wysyłką oraz fałszywym powiadomieniem dla leśniczego.
+- **Średnie odchylenie w oknie zamiast odsetka próbek:** jeden silny pik mógłby podnieść średnią ponad próg. Odsetek próbek ponad progiem nie zależy od siły pojedynczego wstrząsu, tylko od tego, jak długo trwa odchylenie.
+
+#### Ograniczenia
+
+- Progi (0,10 g, 0,15 g, 60%) mogą wymagać dostrojenia dla innych kłód i warunków pogodowych.
+
+
 ### Backend
 
 Autor części: Karol Gawełek
