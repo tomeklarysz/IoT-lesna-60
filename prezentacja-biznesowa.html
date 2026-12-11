@@ -95,10 +95,11 @@ h2.title {
 .step.alarm .n { color: var(--alarm); }
 .step.alarm .t { color: var(--alarm); }
 .video {
-  margin-top: 38px; flex: 1;
+  margin-top: 38px; flex: 1; min-height: 0;
   border: 2px dashed #B3AE9F;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
 }
+.video video { width: 100%; height: 100%; object-fit: contain; }
 .video .vt { font-size: 28px; font-weight: 500; }
 .video .vs { font-family: var(--mono); font-size: 14px; color: var(--muted); }
 
@@ -204,10 +205,8 @@ table.cmp tr.dim td { color: var(--muted); }
     <div class="arrow">→</div>
     <div class="step alarm"><div class="n">03</div><div class="t">Alert Push przez LTE-M</div><div class="d">na telefon leśnika</div></div>
   </div>
-  <!-- Aby wstawić film: zamień ten div na <video src="demo.mp4" controls style="width:100%;height:100%"></video> -->
-  <div class="video" id="video-placeholder">
-    <div class="vt">Wideo demo 30&nbsp;s ze stoperem</div>
-    <div class="vs">[miejsce na odtworzenie]</div>
+  <div class="video">
+    <video src="AQNFjFCayteSvww5kOQ4lAcftIpipA9VkboKPdtjCoKvhaSBRl4fA-wk_KzdjJPpNL_q4EGlLdwpoHNbVst29EahaedGjdmgyL7pzododw.mp4" controls></video>
   </div>
   <!-- <div class="foot">Prototyp: czujnik ruchu, LTE-M (Simbase), ThingsBoard CE na Azure, powiadomienia FCM, aplikacja Flutter.</div> -->
 </section>
@@ -333,12 +332,33 @@ table.cmp tr.dim td { color: var(--muted); }
   document.getElementById('next').addEventListener('click', function (e) { e.stopPropagation(); show(cur + 1); });
   document.getElementById('prev').addEventListener('click', function (e) { e.stopPropagation(); show(cur - 1); });
   document.addEventListener('keydown', function (e) {
+    if (e.key.toLowerCase() === 'f' && cur === 3) {
+      e.preventDefault();
+      var video = document.querySelector('.s3 video');
+      if (document.fullscreenElement === video) {
+        document.exitFullscreen().catch(function (error) { console.error('Nie udało się zamknąć pełnego ekranu.', error); });
+      } else {
+        video.requestFullscreen().catch(function (error) { console.error('Nie udało się otworzyć pełnego ekranu.', error); });
+      }
+      return;
+    }
+    if (e.key === ' ' && cur === 3) {
+      e.preventDefault();
+      var video = document.querySelector('.s3 video');
+      if (video.paused) {
+        video.play().catch(function (error) { console.error('Nie udało się odtworzyć filmu.', error); });
+      } else {
+        video.pause();
+      }
+      return;
+    }
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); show(cur + 1); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(cur - 1); }
     if (e.key === 'Home') show(1);
     if (e.key === 'End') show(total);
   });
   document.getElementById('vp').addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('.video')) return;
     var x = e.clientX / window.innerWidth;
     show(x < 0.25 ? cur - 1 : cur + 1);
   });
